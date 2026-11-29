@@ -1,1 +1,1 @@
-# AI-Hackathon---Florida-Poly
+# AI Hackathon - Florida-Poly
