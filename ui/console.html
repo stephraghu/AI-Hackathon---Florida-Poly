@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroGuard FL — Jetson ONE Dispatch Console</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --surface: rgba(255, 255, 255, 0.95);
+      --surface-alt: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --danger-bg: #fee2e2;
+      --danger-text: #991b1b;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -6px rgba(15, 23, 42, 0.05);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top left, #f8fafc, var(--bg));
+      color: var(--text);
+      font-size: clamp(0.83rem, 0.28vw + 0.75rem, 0.96rem);
+      min-height: 100vh;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: clamp(10px, 1.3vw, 20px);
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: clamp(10px, 1.2vw, 15px) clamp(14px, 1.5vw, 20px);
+      margin-bottom: clamp(10px, 1.2vw, 16px);
+      box-shadow: var(--shadow);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: clamp(1.04rem, 1.2vw + 0.75rem, 1.38rem);
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: clamp(0.75rem, 0.2vw + 0.7rem, 0.86rem);
+      margin-top: 2px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid #fde68a;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: clamp(0.7rem, 0.16vw + 0.66rem, 0.8rem);
+    }
+
+    .mil-clock {
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      font-size: clamp(0.78rem, 0.22vw + 0.72rem, 0.92rem);
+      letter-spacing: 0.05em;
+    }
+
+    .alert {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 1px solid #fca5a5;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.05fr);
+      gap: clamp(12px, 1.3vw, 20px);
+      align-items: start;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: clamp(12px, 1.2vw, 18px);
+      margin-bottom: clamp(10px, 1.1vw, 14px);
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: clamp(0.95rem, 0.38vw + 0.82rem, 1.08rem);
+    }
+
+    .map-stage {
+      height: clamp(280px, 62vh, 640px);
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #e2e8f0;
+      border: 1px solid var(--border);
+    }
+
+    #map {
+      height: 100%;
+      width: 100%;
+    }
+
+    .section-tag {
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 8px 0 5px;
+    }
+
+    .address-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .inputs-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: clamp(0.74rem, 0.16vw + 0.7rem, 0.84rem);
+      font-weight: 600;
+      color: #334155;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    input {
+      padding: 6px 9px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: clamp(0.8rem, 0.2vw + 0.74rem, 0.88rem);
+      background: #ffffff;
+      color: var(--text);
+      width: 100%;
+      min-width: 0;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    button {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: clamp(0.76rem, 0.18vw + 0.72rem, 0.85rem);
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-hover));
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    button.pin-btn.active {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+
+    button.view-btn {
+      background: var(--accent-soft);
+      border-color: #93c5fd;
+      color: #1d4ed8;
+    }
+
+    button.cloud-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #f0f9ff;
+      border-color: #7dd3fc;
+      color: #0369a1;
+    }
+
+    button.chip-btn {
+      padding: 4px 8px;
+      font-size: 0.73rem;
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .row {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .feasibility-banner {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      border: 1px solid transparent;
+    }
+
+    .feasibility-banner.round-trip {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border-color: #86efac;
+    }
+
+    .feasibility-banner.one-way {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border-color: #fcd34d;
+    }
+
+    .feasibility-banner.impossible {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border-color: #fca5a5;
+    }
+
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .metric-box {
+      background: var(--surface-alt);
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 7px 9px;
+    }
+
+    .metric-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .metric-value {
+      font-size: 0.94rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: clamp(0.71rem, 0.15vw + 0.67rem, 0.79rem);
+      margin-top: 6px;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(3px);
+      z-index: 2000;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-window {
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      width: min(500px, 94vw);
+      max-height: 86vh;
+      overflow: hidden;
+      box-shadow: 0 25px 60px rgba(15, 23, 42, 0.35);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid #e2e8f0;
+      background: var(--surface-alt);
+      font-size: 0.9rem;
+      flex-wrap: wrap;
+    }
+
+    .modal-body {
+      padding: 12px 14px;
+      overflow: auto;
+    }
+
+    .modal-clearance-banner {
+      padding: 8px 11px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-weight: 700;
+      font-size: 0.84rem;
+      background: #f1f5f9;
+      color: #334155;
+    }
+
+    .modal-clearance-banner.clear {
+      background: var(--success-bg);
+      color: var(--success-text);
+    }
+
+    .modal-clearance-banner.obstructed {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+    }
+
+    .modal-feed {
+      background: #0f172a;
+      border-radius: 10px;
+      overflow: hidden;
+      max-height: 46vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-feed img {
+      max-width: 100%;
+      max-height: 46vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .weather-hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(135deg, #eff6ff, #f0f9ff);
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .weather-temp {
+      font-size: 1.7rem;
+      font-weight: 800;
+    }
+
+    .weather-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    footer {
+      margin-top: 10px;
+      font-size: clamp(0.7rem, 0.15vw + 0.66rem, 0.78rem);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @media (max-width: 1050px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .map-stage {
+        height: clamp(230px, 38vh, 380px);
+      }
+
+      .metrics-strip,
+      .inputs-grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <div>
+        <h1>AeroGuard FL — Jetson ONE ("Astro") Dispatch Console</h1>
+        <div class="subtitle">
+          Florida Poly eVTOL Specs (~20 min / ~11.02 mi nominal, 210 lb max pilot) • Live Weather &amp; Emergency Leeway
+        </div>
+      </div>
+      <div class="header-right">
+        <span class="badge">[SIMULATED DATA — LOCAL DEMO]</span>
+        <span id="milClock" class="mil-clock">00:00:00</span>
+      </div>
+    </header>
+
+    <div id="alertBox" class="alert" style="display: none;"></div>
+
+    <div class="main-grid">
+      <div class="card" style="margin-bottom: 0;">
+        <div class="card-header">
+          <div class="row">
+            <button id="pinDestBtn" type="button" class="pin-btn" onclick="togglePinMode('dest')">
+              Drop Destination Pin
+            </button>
+            <button id="pinOriginBtn" type="button" class="pin-btn" onclick="togglePinMode('origin')">
+              Drop Origin Pin
+            </button>
+          </div>
+          <span id="pinHint" class="meta" style="margin: 0;">Click a pin button, then click on the map</span>
+        </div>
+        <div class="map-stage">
+          <div id="map"></div>
+        </div>
+        <div id="mapCaption" class="meta">
+          Blue line = A* corridor between Origin and Destination
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <h2>1. Route, Address, Weather &amp; Envelope</h2>
+            <button class="cloud-btn" onclick="openWeatherModal()" title="View live weather conditions">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M18.5 19H6.5A4.5 4.5 0 0 1 6 10.03 6.5 6.5 0 0 1 18.6 8.6 4.002 4.002 0 0 1 18.5 19Z"/>
+              </svg>
+              <span>Weather</span>
+            </button>
+          </div>
+
+          <div class="row" style="margin-bottom: 6px;">
+            <span class="meta" style="margin: 0;">Presets:</span>
+            <button type="button" class="chip-btn" onclick="applyPreset('fpu_suntrax')">FPU → SunTrax</button>
+            <button type="button" class="chip-btn" onclick="applyPreset('fpu_downtown_lakeland')">FPU → Downtown Lakeland</button>
+            <button type="button" class="chip-btn" onclick="applyPreset('far_tampa')">FPU → Tampa (Long)</button>
+          </div>
+
+          <div class="section-tag">Address / Place Lookup</div>
+          <div class="address-row">
+            <input id="originAddress" type="text" placeholder="Origin address or place (e.g., 4700 Research Way, Lakeland, FL)" />
+            <button type="button" onclick="findAddress('origin')">Set Origin</button>
+          </div>
+          <div class="address-row">
+            <input id="destAddress" type="text" placeholder="Destination address or place (e.g., SunTrax, Auburndale, FL)" />
+            <button type="button" onclick="findAddress('dest')">Set Dest</button>
+          </div>
+          <div id="geocodeStatus" class="meta" style="margin-top: 2px;"></div>
+
+          <div class="section-tag">Coordinates (or Drop Pin on Map)</div>
+          <div class="inputs-grid">
+            <label>
+              Origin Lat
+              <input id="originLat" type="number" step="0.0001" value="28.1510" />
+            </label>
+            <label>
+              Origin Lon
+              <input id="originLon" type="number" step="0.0001" value="-81.8485" />
+            </label>
+            <label>
+              Destination Lat
+              <input id="destLat" type="number" step="0.0001" value="28.1193" />
+            </label>
+            <label>
+              Destination Lon
+              <input id="destLon" type="number" step="0.0001" value="-81.8299" />
+            </label>
+          </div>
+
+          <div class="section-tag">Jetson ONE Load, Battery &amp; Emergency Leeway</div>
+          <div class="inputs-grid-3">
+            <label>
+              Pilot + Gear (lbs, max 210)
+              <input id="pilotWeight" type="number" value="185" />
+            </label>
+            <label>
+              Battery Start (%)
+              <input id="batteryPct" type="number" value="88" />
+            </label>
+            <label>
+              Emergency Leeway (%)
+              <input id="emergencyLeeway" type="number" value="20" />
+            </label>
+          </div>
+
+          <div class="inputs-grid" style="margin-top: 8px;">
+            <label>
+              Temp Override (°F, blank = live)
+              <input id="ambientTemp" type="number" placeholder="Auto (API)" />
+            </label>
+            <label>
+              Dist Override (mi, blank = auto)
+              <input id="distanceMi" type="number" step="0.1" placeholder="Auto" />
+            </label>
+          </div>
+
+          <div style="margin-top: 10px;">
+            <button id="assessBtn" class="primary" onclick="assessFlight()">Compute Envelope, Weather &amp; A* Route</button>
+          </div>
+
+          <div id="feasibilityBanner" class="feasibility-banner" style="display: none;"></div>
+
+          <div id="metricsStrip" class="metrics-strip" style="display: none;">
+            <div class="metric-box">
+              <div class="metric-label">Route Distance</div>
+              <div id="metricDist" class="metric-value">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">1-Way / Round Time</div>
+              <div id="metricTime" class="metric-value">—</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Batt Used (1-Way / RT)</div>
+              <div id="metricBatt" class="metric-value">—</div>
+            </div>
+          </div>
+
+          <div id="envelopeResult" style="margin-top: 8px; font-size: 0.86rem;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>2. Vertipad Clearance (YOLOv8)</h2>
+            <button class="view-btn" onclick="openFeedModal()">View</button>
+          </div>
+          <div class="row" style="margin-bottom: 8px;">
+            <button onclick="checkVision(false)">Scan Obstruction Now</button>
+            <button id="thermalBtn" onclick="toggleThermal()">Thermal: OFF</button>
+          </div>
+          <div id="visionResult" style="font-size: 0.88rem;">
+            Status: <strong style="color: #64748b;">AUTO-SCANNING...</strong>
+          </div>
+        </div>
+
+        <div class="card" style="background: var(--surface-alt);">
+          <div class="card-header">
+            <h2>3. Human Dispatcher Decision</h2>
+          </div>
+          <div class="row">
+            <button id="approveBtn" disabled onclick="logDecision('APPROVED BY HUMAN DISPATCHER')">Approve Dispatch</button>
+            <button onclick="logDecision('HELD / ABORTED BY HUMAN DISPATCHER')">Hold / Abort</button>
+          </div>
+          <div id="lockHint" class="meta">
+            Approval locked until feasibility, corridor path, and pad clearance pass without alerts.
+          </div>
+          <div id="decisionLog" style="margin-top: 8px; font-weight: 700;"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      PROTOTYPE FOR RESEARCH AND DEMONSTRATION PURPOSES ONLY. NOT APPROVED FOR FAA OPERATIONAL FLIGHT DISPATCH.
+    </footer>
+  </div>
+
+  <!-- Live Weather Modal -->
+  <div id="weatherModal" class="modal-backdrop" onclick="handleBackdropClick(event, 'weatherModal')">
+    <div class="modal-window">
+      <div class="modal-top">
+        <strong>Live Corridor Weather</strong>
+        <div class="row">
+          <button onclick="refreshWeatherModal()">Refresh</button>
+          <button onclick="closeModal('weatherModal')">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="weather-hero">
+          <div>
+            <div id="wxCondition" style="font-weight: 700; color: #0369a1;">Loading weather...</div>
+            <div id="wxCoords" class="meta" style="margin-top: 2px;">—</div>
+          </div>
+          <div id="wxTemp" class="weather-temp">—°F</div>
+        </div>
+        <div class="weather-grid">
+          <div class="metric-box">
+            <div class="metric-label">Wind Speed &amp; From</div>
+            <div id="wxWind" class="metric-value">—</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Humidity</div>
+            <div id="wxHumidity" class="metric-value">—</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Along-Track Wind</div>
+            <div id="wxHeadwind" class="metric-value">—</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Weather Source</div>
+            <div id="wxSource" class="metric-value" style="font-size: 0.84rem;">—</div>
+          </div>
+        </div>
+        <div id="wxUpdated" class="meta">Updated: —</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pop-Out Live Feed Modal -->
+  <div id="feedModal" class="modal-backdrop" onclick="handleBackdropClick(event, 'feedModal')">
+    <div class="modal-window">
+      <div class="modal-top">
+        <strong>Live Vertipad Feed (YOLOv8)</strong>
+        <div class="row">
+          <button onclick="checkVision(false)">Manual Scan</button>
+          <button id="modalThermalBtn" onclick="toggleThermal()">Thermal: OFF</button>
+          <button onclick="closeFeedModal()">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="modalClearanceBanner" class="modal-clearance-banner">
+          AUTO-SCANNING: Waiting for obstruction status...
+        </div>
+        <div class="modal-feed">
+          <img id="modalVideoStream" alt="Live annotated landing feed" />
+        </div>
+        <div id="modalStatusLine" class="meta">Opening local vision feed...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+
+    let assessmentData = null;
+    let latestWeather = null;
+    let visionState = { pad_clear: false, simulated_thermal: false, modalOpen: false };
+    let activeAlert = null;
+    let routeLine = null;
+    let originMarker = null;
+    let destMarker = null;
+    let pinMode = null; // null | 'origin' | 'dest'
+    let frameTimer = null;
+    let backgroundVideoTimer = null;
+    let backgroundScanTimer = null;
+    let frameBusy = false;
+    let scanBusy = false;
+
+    const map = L.map("map").setView([28.1351, -81.8392], 13);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
+      maxZoom: 19
+    }).addTo(map);
+
+    function togglePinMode(target) {
+      pinMode = pinMode === target ? null : target;
+      document.getElementById("pinDestBtn").classList.toggle("active", pinMode === "dest");
+      document.getElementById("pinOriginBtn").classList.toggle("active", pinMode === "origin");
+      const hint = document.getElementById("pinHint");
+      if (pinMode === "dest") {
+        hint.textContent = "Pin mode ON: Click anywhere on the map to set Destination & route";
+      } else if (pinMode === "origin") {
+        hint.textContent = "Pin mode ON: Click anywhere on the map to set Origin & route";
+      } else {
+        hint.textContent = "Click a pin button, then click on the map";
+      }
+    }
+
+    map.on("click", async (e) => {
+      if (!pinMode) return;
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lon = Number(e.latlng.lng.toFixed(6));
+
+      if (pinMode === "dest") {
+        document.getElementById("destLat").value = lat;
+        document.getElementById("destLon").value = lon;
+      } else if (pinMode === "origin") {
+        document.getElementById("originLat").value = lat;
+        document.getElementById("originLon").value = lon;
+      }
+
+      const oLat = Number(document.getElementById("originLat").value);
+      const oLon = Number(document.getElementById("originLon").value);
+      const dLat = Number(document.getElementById("destLat").value);
+      const dLon = Number(document.getElementById("destLon").value);
+      updateEndpointMarkers(oLat, oLon, dLat, dLon);
+
+      // Exit pin mode after dropping pin and immediately calculate path
+      togglePinMode(pinMode);
+      await assessFlight();
+    });
+
+    function updateEndpointMarkers(oLat, oLon, dLat, dLon) {
+      if (originMarker) map.removeLayer(originMarker);
+      if (destMarker) map.removeLayer(destMarker);
+      originMarker = L.marker([oLat, oLon]).addTo(map).bindPopup(`Origin (${oLat.toFixed(4)}, ${oLon.toFixed(4)})`);
+      destMarker = L.marker([dLat, dLon]).addTo(map).bindPopup(`Destination (${dLat.toFixed(4)}, ${dLon.toFixed(4)})`);
+      document.getElementById("mapCaption").textContent =
+        `Blue line = A* corridor from (${oLat.toFixed(4)}, ${oLon.toFixed(4)}) to (${dLat.toFixed(4)}, ${dLon.toFixed(4)})`;
+    }
+
+    function applyPreset(name) {
+      if (name === "fpu_suntrax") {
+        document.getElementById("originLat").value = "28.1510";
+        document.getElementById("originLon").value = "-81.8485";
+        document.getElementById("destLat").value = "28.1193";
+        document.getElementById("destLon").value = "-81.8299";
+      } else if (name === "fpu_downtown_lakeland") {
+        document.getElementById("originLat").value = "28.1510";
+        document.getElementById("originLon").value = "-81.8485";
+        document.getElementById("destLat").value = "28.0395";
+        document.getElementById("destLon").value = "-81.9498";
+      } else if (name === "far_tampa") {
+        document.getElementById("originLat").value = "28.1510";
+        document.getElementById("originLon").value = "-81.8485";
+        document.getElementById("destLat").value = "27.9506";
+        document.getElementById("destLon").value = "-82.4572";
+      }
+      const oLat = Number(document.getElementById("originLat").value);
+      const oLon = Number(document.getElementById("originLon").value);
+      const dLat = Number(document.getElementById("destLat").value);
+      const dLon = Number(document.getElementById("destLon").value);
+      updateEndpointMarkers(oLat, oLon, dLat, dLon);
+      map.fitBounds([[oLat, oLon], [dLat, dLon]], { padding: [36, 36] });
+    }
+
+    async function findAddress(kind) {
+      const inputId = kind === "origin" ? "originAddress" : "destAddress";
+      const query = document.getElementById(inputId).value.trim();
+      const statusEl = document.getElementById("geocodeStatus");
+      if (!query) return;
+
+      statusEl.textContent = `Looking up ${kind} address...`;
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/geocode?q=${encodeURIComponent(query)}`);
+        if (!res.ok) {
+          statusEl.textContent = `Address not found for "${query}". Try a more specific street/city.`;
+          return;
+        }
+        const loc = await res.json();
+        if (kind === "origin") {
+          document.getElementById("originLat").value = loc.lat;
+          document.getElementById("originLon").value = loc.lon;
+        } else {
+          document.getElementById("destLat").value = loc.lat;
+          document.getElementById("destLon").value = loc.lon;
+        }
+        statusEl.textContent = `Set ${kind}: ${loc.display_name}`;
+        const oLat = Number(document.getElementById("originLat").value);
+        const oLon = Number(document.getElementById("originLon").value);
+        const dLat = Number(document.getElementById("destLat").value);
+        const dLon = Number(document.getElementById("destLon").value);
+        updateEndpointMarkers(oLat, oLon, dLat, dLon);
+        map.fitBounds([[oLat, oLon], [dLat, dLon]], { padding: [36, 36] });
+      } catch {
+        statusEl.textContent = "Address lookup unavailable.";
+      }
+    }
+
+    function updateMilitaryClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const ss = String(now.getSeconds()).padStart(2, "0");
+      document.getElementById("milClock").textContent = `${hh}:${mm}:${ss}`;
+    }
+
+    function formatHumanTime(dateInput = new Date()) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (Number.isNaN(d.getTime())) return String(dateInput);
+      return d.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZoneName: "short"
+      });
+    }
+
+    function renderWeatherModal(wx, headwindKt = null, coords = null) {
+      if (!wx) return;
+      document.getElementById("wxCondition").textContent = wx.condition || "Live Weather";
+      document.getElementById("wxTemp").textContent = `${wx.temperature_f ?? "—"}°F`;
+      document.getElementById("wxWind").textContent = `${wx.wind_speed_kt ?? "—"} kt @ ${wx.wind_from_deg ?? "—"}°`;
+      document.getElementById("wxHumidity").textContent = `${wx.humidity_pct ?? "—"}%`;
+      document.getElementById("wxSource").textContent = wx.source || "Weather API";
+      if (coords) {
+        document.getElementById("wxCoords").textContent = `Midpoint: ${coords[0]}, ${coords[1]}`;
+      }
+      if (headwindKt !== null && headwindKt !== undefined) {
+        document.getElementById("wxHeadwind").textContent =
+          headwindKt >= 0 ? `${headwindKt} kt Headwind` : `${Math.abs(headwindKt)} kt Tailwind`;
+      } else {
+        document.getElementById("wxHeadwind").textContent = "Run Step 1 for leg wind";
+      }
+      document.getElementById("wxUpdated").textContent = `Updated: ${formatHumanTime(new Date())}`;
+    }
+
+    async function refreshWeatherModal() {
+      const oLat = Number(document.getElementById("originLat").value) || 28.1510;
+      const oLon = Number(document.getElementById("originLon").value) || -81.8485;
+      const dLat = Number(document.getElementById("destLat").value) || 28.1193;
+      const dLon = Number(document.getElementById("destLon").value) || -81.8299;
+      const midLat = ((oLat + dLat) / 2).toFixed(4);
+      const midLon = ((oLon + dLon) / 2).toFixed(4);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/weather?lat=${midLat}&lon=${midLon}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        latestWeather = data.weather;
+        renderWeatherModal(latestWeather, assessmentData?.envelope?.headwind_kt, data.coords);
+      } catch {
+        if (latestWeather) {
+          renderWeatherModal(latestWeather, assessmentData?.envelope?.headwind_kt, [midLat, midLon]);
+        } else {
+          document.getElementById("wxCondition").textContent = "Unable to fetch weather";
+        }
+      }
+    }
+
+    function openWeatherModal() {
+      document.getElementById("weatherModal").classList.add("open");
+      refreshWeatherModal();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function handleBackdropClick(e, id) {
+      if (e.target.id === id) {
+        if (id === "feedModal") closeFeedModal();
+        else closeModal(id);
+      }
+    }
+
+    async function fetchVideoFrameBlob() {
+      const res = await fetch(
+        `${API_BASE}/api/v1/vertipad-frame?thermal=${visionState.simulated_thermal}&t=${Date.now()}`
+      );
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return await res.blob();
+    }
+
+    async function advanceBackgroundVideoFrame() {
+      if (visionState.modalOpen || frameBusy) return;
+      frameBusy = true;
+      try {
+        await fetchVideoFrameBlob();
+      } catch {
+        // Handled by status scan
+      } finally {
+        frameBusy = false;
+      }
+    }
+
+    async function pullFrameIntoModal() {
+      if (!visionState.modalOpen || frameBusy) return;
+      frameBusy = true;
+      try {
+        const blob = await fetchVideoFrameBlob();
+        const url = URL.createObjectURL(blob);
+        const img = document.getElementById("modalVideoStream");
+        const prevUrl = img.dataset.blobUrl;
+        img.src = url;
+        img.dataset.blobUrl = url;
+        if (prevUrl) URL.revokeObjectURL(prevUrl);
+        document.getElementById("modalStatusLine").textContent =
+          `Continuous background playback active | Thermal: ${visionState.simulated_thermal ? "ON" : "OFF"}`;
+      } catch (err) {
+        document.getElementById("modalStatusLine").textContent =
+          `Video stream unavailable (${err.message}). Check that IMG_6069.MOV or IMG_6068.MOV is in assets/.`;
+      } finally {
+        frameBusy = false;
+      }
+    }
+
+    function openFeedModal() {
+      visionState.modalOpen = true;
+      document.getElementById("feedModal").classList.add("open");
+      pullFrameIntoModal();
+      checkVision(false);
+      frameTimer = setInterval(pullFrameIntoModal, 100);
+    }
+
+    function closeFeedModal() {
+      visionState.modalOpen = false;
+      if (frameTimer) {
+        clearInterval(frameTimer);
+        frameTimer = null;
+      }
+      document.getElementById("feedModal").classList.remove("open");
+      const img = document.getElementById("modalVideoStream");
+      if (img.dataset.blobUrl) {
+        URL.revokeObjectURL(img.dataset.blobUrl);
+        delete img.dataset.blobUrl;
+      }
+      img.removeAttribute("src");
+    }
+
+    function setAlert(msg) {
+      activeAlert = msg;
+      const box = document.getElementById("alertBox");
+      if (msg) {
+        box.textContent = msg;
+        box.style.display = "block";
+      } else {
+        box.style.display = "none";
+      }
+      refreshApprovalGate();
+    }
+
+    function refreshApprovalGate() {
+      const ok = Boolean(assessmentData?.envelope?.is_cleared) &&
+                 Boolean(assessmentData?.waypoints?.length) &&
+                 Boolean(visionState.pad_clear) &&
+                 !activeAlert;
+      document.getElementById("approveBtn").disabled = !ok;
+      document.getElementById("lockHint").style.display = ok ? "none" : "block";
+    }
+
+    function drawRoute(waypoints) {
+      if (routeLine) {
+        map.removeLayer(routeLine);
+        routeLine = null;
+      }
+      if (Array.isArray(waypoints) && waypoints.length > 0) {
+        routeLine = L.polyline(waypoints, { color: "#2563eb", weight: 4 }).addTo(map);
+        map.fitBounds(routeLine.getBounds(), { padding: [36, 36] });
+      }
+    }
+
+    function renderFeasibilityBanner(env) {
+      const banner = document.getElementById("feasibilityBanner");
+      banner.style.display = "block";
+      banner.classList.remove("round-trip", "one-way", "impossible");
+
+      if (env.feasibility_tier === "ROUND_TRIP") {
+        banner.classList.add("round-trip");
+      } else if (env.feasibility_tier === "ONE_WAY_ONLY") {
+        banner.classList.add("one-way");
+      } else {
+        banner.classList.add("impossible");
+      }
+
+      banner.innerHTML = `
+        <div>${env.feasibility_label}</div>
+        <div style="font-weight: 500; font-size: 0.8rem; margin-top: 2px;">${env.feasibility_detail}</div>
+      `;
+    }
+
+    async function assessFlight() {
+      const btn = document.getElementById("assessBtn");
+      btn.disabled = true;
+      document.getElementById("decisionLog").textContent = "";
+      setAlert(null);
+
+      const oLat = Number(document.getElementById("originLat").value);
+      const oLon = Number(document.getElementById("originLon").value);
+      const dLat = Number(document.getElementById("destLat").value);
+      const dLon = Number(document.getElementById("destLon").value);
+      const tempRaw = document.getElementById("ambientTemp").value.trim();
+      const distRaw = document.getElementById("distanceMi").value.trim();
+
+      updateEndpointMarkers(oLat, oLon, dLat, dLon);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/assess-flight`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            origin_lat: oLat,
+            origin_lon: oLon,
+            dest_lat: dLat,
+            dest_lon: dLon,
+            pilot_weight_lbs: Number(document.getElementById("pilotWeight").value),
+            battery_charge_pct: Number(document.getElementById("batteryPct").value),
+            emergency_leeway_pct: Number(document.getElementById("emergencyLeeway").value),
+            ambient_temp_f: tempRaw === "" ? null : Number(tempRaw),
+            distance_miles: distRaw === "" ? null : Number(distRaw),
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data = await res.json();
+        assessmentData = data;
+        latestWeather = data.weather;
+        drawRoute(data.waypoints);
+
+        const env = data.envelope;
+        renderFeasibilityBanner(env);
+
+        if (env.feasibility_tier === "IMPOSSIBLE") {
+          setAlert(`FLIGHT NOT POSSIBLE: ${env.feasibility_detail}`);
+        } else if (env.feasibility_tier === "ONE_WAY_ONLY") {
+          setAlert(`ONE-WAY ONLY: Insufficient battery for return trip with ${env.emergency_leeway_pct}% emergency landing leeway.`);
+        }
+
+        document.getElementById("metricsStrip").style.display = "grid";
+        document.getElementById("metricDist").textContent = `${env.distance_miles} mi`;
+        document.getElementById("metricTime").textContent = `${env.flight_time_minutes} / ${env.round_trip_time_minutes} min`;
+        document.getElementById("metricBatt").textContent = `${env.battery_used_pct}% / ${env.battery_used_round_trip_pct}%`;
+
+        document.getElementById("envelopeResult").innerHTML = `
+          <div>Usable Range (with ${env.emergency_leeway_pct}% emergency leeway): <strong>${env.usable_one_way_range_miles} mi</strong> (Max total: ${env.max_range_miles} mi)</div>
+          <div>Batt After 1-Way: <strong>${env.remaining_battery_pct}%</strong> | After Round Trip: <strong>${env.remaining_round_trip_battery_pct}%</strong></div>
+          <div class="meta">Weather: ${data.weather.condition} (${env.ambient_temp_f}°F, ${data.weather.wind_speed_kt} kt wind, ${env.headwind_kt >= 0 ? env.headwind_kt + " kt headwind" : Math.abs(env.headwind_kt) + " kt tailwind"}) • Assessed: ${formatHumanTime(data.timestamp)}</div>
+        `;
+
+        await checkVision(false);
+      } catch (err) {
+        clearTimeout(timer);
+        assessmentData = null;
+        document.getElementById("metricsStrip").style.display = "none";
+        document.getElementById("feasibilityBanner").style.display = "none";
+        drawRoute([]);
+        setAlert(`TELEMETRY/BACKEND UNAVAILABLE (${err.message}). Safe default active: HOLD / AUTO-HOVER.`);
+        document.getElementById("envelopeResult").textContent = "";
+      } finally {
+        btn.disabled = false;
+        refreshApprovalGate();
+      }
+    }
+
+    function updateModalBanner(padClear, hazardSummary, checkedStr) {
+      const banner = document.getElementById("modalClearanceBanner");
+      banner.classList.remove("clear", "obstructed");
+      if (padClear) {
+        banner.classList.add("clear");
+        banner.textContent = `CLEAR — No object in the landing zone (${checkedStr})`;
+      } else {
+        banner.classList.add("obstructed");
+        banner.textContent = `OBJECT IN THE WAY${hazardSummary ? `: ${hazardSummary}` : ""} (${checkedStr})`;
+      }
+    }
+
+    async function checkVision(toggle = false) {
+      if (scanBusy && !toggle) return;
+      scanBusy = true;
+
+      const nextThermal = toggle ? !visionState.simulated_thermal : visionState.simulated_thermal;
+      visionState.simulated_thermal = nextThermal;
+      const thermalLabel = `Thermal: ${nextThermal ? "ON" : "OFF"}`;
+      document.getElementById("thermalBtn").textContent = thermalLabel;
+      document.getElementById("modalThermalBtn").textContent = thermalLabel;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/vertipad-status?thermal=${nextThermal}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        visionState = { ...visionState, ...data };
+
+        const checkedStr = formatHumanTime(new Date());
+        const color = data.pad_clear ? "#166534" : "#991b1b";
+        const label = data.pad_clear ? "PAD CLEAR" : `OBJECT IN THE WAY (${data.hazard_count})`;
+        const hazardSummary = (data.detected_hazards || [])
+          .map((h) => `${h.label} (${Math.round(h.confidence * 100)}%)`)
+          .join(", ");
+
+        document.getElementById("visionResult").innerHTML = `
+          Status: <strong style="color: ${color};">${label}</strong>
+          ${hazardSummary ? `<div style="color: #991b1b; font-size: 0.85rem;">Detected: ${hazardSummary}</div>` : ""}
+          <div class="meta">Source: ${data.source_type || "LOCAL"} | Auto-Checked: ${checkedStr}</div>
+        `;
+
+        updateModalBanner(Boolean(data.pad_clear), hazardSummary, checkedStr);
+      } catch {
+        const checkedStr = formatHumanTime(new Date());
+        visionState = { ...visionState, pad_clear: false };
+        document.getElementById("visionResult").innerHTML = `
+          Status: <strong style="color: #991b1b;">HOLD LANDING (STALE FEED)</strong> | Checked: ${checkedStr}
+        `;
+        updateModalBanner(false, "Stale vision feed", checkedStr);
+      } finally {
+        scanBusy = false;
+        refreshApprovalGate();
+      }
+    }
+
+    function startBackgroundLoops() {
+      if (backgroundScanTimer) clearInterval(backgroundScanTimer);
+      if (backgroundVideoTimer) clearInterval(backgroundVideoTimer);
+
+      checkVision(false);
+      advanceBackgroundVideoFrame();
+
+      backgroundScanTimer = setInterval(() => {
+        checkVision(false);
+      }, 1500);
+
+      backgroundVideoTimer = setInterval(() => {
+        advanceBackgroundVideoFrame();
+      }, 250);
+    }
+
+    function toggleThermal() {
+      checkVision(true);
+    }
+
+    function logDecision(text) {
+      document.getElementById("decisionLog").textContent = `Decision Logged (${formatHumanTime(new Date())}): ${text}`;
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    resizeObserver.observe(document.getElementById("map"));
+
+    updateEndpointMarkers(28.1510, -81.8485, 28.1193, -81.8299);
+    updateMilitaryClock();
+    setInterval(updateMilitaryClock, 1000);
+    startBackgroundLoops();
+    refreshApprovalGate();
+  </script>
+</body>
+</html>
