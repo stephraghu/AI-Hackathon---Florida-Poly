@@ -152,4 +152,5 @@ astro-evtol-dispatch/
 
 - Stephen Raghunandan
 - Jonathan Kim
-- 
+- Luke Rhoden
+- Charlize Gutierrez-Lopez
