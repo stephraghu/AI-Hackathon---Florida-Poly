@@ -151,4 +151,5 @@ astro-evtol-dispatch/
 ## Project Members
 
 - Stephen Raghunandan
+- Jonathan Kim
 - 
