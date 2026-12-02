@@ -147,3 +147,8 @@ astro-evtol-dispatch/
 - **Computer Vision**: [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics) and [OpenCV](https://opencv.org/)
 - **Local LLM Runtime & Model**: [Ollama](https://ollama.com/) and the `qwen3` model
 - **Backend Framework**: [FastAPI](https://fastapi.tiangolo.com/) and [Pydantic](https://docs.pydantic.dev/)
+
+## Project Members
+
+- Stephen Raghunandan
+- 
