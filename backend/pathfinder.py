@@ -1,162 +1,164 @@
 import heapq
 import math
+from typing import List, Tuple
 
-# Bounding box around Florida Poly <-> SunTrax corridor
-LAT_MIN, LAT_MAX = 28.1050, 28.1650
-LON_MIN, LON_MAX = -81.8650, -81.8150
-GRID_SIZE = 120
+Coord = Tuple[float, float]
 
 
-def latlon_to_grid(lat, lon):
-    r = round((lat - LAT_MIN) / (LAT_MAX - LAT_MIN) * (GRID_SIZE - 1))
-    c = round((lon - LON_MIN) / (LON_MAX - LON_MIN) * (GRID_SIZE - 1))
-    return max(0, min(GRID_SIZE - 1, int(r))), max(0, min(GRID_SIZE - 1, int(c)))
+def _haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def grid_to_latlon(r, c):
-    lat = LAT_MIN + (r / (GRID_SIZE - 1)) * (LAT_MAX - LAT_MIN)
-    lon = LON_MIN + (c / (GRID_SIZE - 1)) * (LON_MAX - LON_MIN)
-    return [round(lat, 6), round(lon, 6)]
+def point_in_restricted_zone(lat: float, lon: float, zones: List[dict], buffer_m: float = 0.0) -> dict | None:
+    for z in zones:
+        z_lat = float(z["lat"])
+        z_lon = float(z["lon"])
+        radius_m = float(z.get("radius_m", 450.0)) + buffer_m
+        if _haversine_meters(lat, lon, z_lat, z_lon) <= radius_m:
+            return z
+    return None
 
 
-def _meters_per_deg_lat():
-    return 111320.0
-
-
-def _meters_per_deg_lon(lat):
-    return 111320.0 * math.cos(math.radians(lat))
-
-
-def _step_heading_deg(dr, dc):
-    # North = 0 deg, East = 90 deg, South = 180 deg, West = 270 deg
-    dx = dc
-    dy = dr
-    angle = math.degrees(math.atan2(dx, dy))
-    return angle % 360.0
-
-
-def _wind_penalty(dr, dc, wind_speed_kt: float, wind_from_deg: float) -> float:
-    if wind_speed_kt <= 0:
-        return 0.0
-    # Wind blows TOWARD (wind_from_deg + 180)
-    wind_to_rad = math.radians((wind_from_deg + 180.0) % 360.0)
-    wx = math.sin(wind_to_rad)
-    wy = math.cos(wind_to_rad)
-
-    norm = math.hypot(dc, dr)
-    if norm == 0:
-        return 0.0
-    ux = dc / norm
-    uy = dr / norm
-
-    # alignment > 0 means tailwind; alignment < 0 means headwind
-    alignment = ux * wx + uy * wy
-    headwind_factor = max(0.0, -alignment)
-    crosswind_factor = abs(ux * wy - uy * wx)
-
-    # Scale gently so wind nudges route without over-detouring unnecessarily
-    speed_scale = min(wind_speed_kt / 15.0, 2.0)
-    return speed_scale * (0.45 * headwind_factor + 0.12 * crosswind_factor)
+def segment_intersects_restricted_zone(
+    a: Coord, b: Coord, zones: List[dict], buffer_m: float = 35.0, samples: int = 12
+) -> dict | None:
+    for i in range(samples + 1):
+        t = i / samples
+        lat = a[0] + (b[0] - a[0]) * t
+        lon = a[1] + (b[1] - a[1]) * t
+        hit = point_in_restricted_zone(lat, lon, zones, buffer_m=buffer_m)
+        if hit is not None:
+            return hit
+    return None
 
 
 def compute_safe_corridor(
-    start_latlon,
-    goal_latlon,
-    storm_cells=None,
+    origin: List[float],
+    destination: List[float],
+    restricted_zones: List[dict] | None = None,
     wind_speed_kt: float = 0.0,
     wind_from_deg: float = 0.0,
-    turn_penalty: float = 0.12,
-):
-    if storm_cells is None:
-        storm_cells = []
+) -> dict:
+    zones = restricted_zones or []
+    o_lat, o_lon = float(origin[0]), float(origin[1])
+    d_lat, d_lon = float(destination[0]), float(destination[1])
 
-    start = latlon_to_grid(*start_latlon)
-    goal = latlon_to_grid(*goal_latlon)
+    origin_zone = point_in_restricted_zone(o_lat, o_lon, zones, buffer_m=0.0)
+    dest_zone = point_in_restricted_zone(d_lat, d_lon, zones, buffer_m=0.0)
 
-    blocked = set()
-    extra_cost = {}
+    if origin_zone is not None or dest_zone is not None:
+        blocked_name = (origin_zone or dest_zone).get("name", "Restricted Zone")
+        return {
+            "waypoints": [],
+            "corridor_feasible": False,
+            "zone_violation": f"Endpoint inside restricted no-fly zone: {blocked_name}",
+            "zones_avoided": [],
+        }
 
-    for storm in storm_cells:
-        s_lat, s_lon = storm["lat"], storm["lon"]
-        rad_m = float(storm.get("radius_meters", storm.get("radius_grid", 4) * 120.0))
-        buffer_m = float(storm.get("buffer_meters", rad_m * 1.35))
-        buffer_weight = float(storm.get("buffer_penalty", 1.5))
+    # Bounding box around origin and destination with margin for detours
+    min_lat = min(o_lat, d_lat) - 0.025
+    max_lat = max(o_lat, d_lat) + 0.025
+    min_lon = min(o_lon, d_lon) - 0.025
+    max_lon = max(o_lon, d_lon) + 0.025
 
-        m_lat = _meters_per_deg_lat()
-        m_lon = _meters_per_deg_lon(s_lat)
+    grid_n = 28
+    d_lat_step = (max_lat - min_lat) / grid_n
+    d_lon_step = (max_lon - min_lon) / grid_n
 
-        for r in range(GRID_SIZE):
-            for c in range(GRID_SIZE):
-                g_lat, g_lon = grid_to_latlon(r, c)
-                dist_m = math.hypot((g_lon - s_lon) * m_lon, (g_lat - s_lat) * m_lat)
-                if dist_m <= rad_m:
-                    blocked.add((r, c))
-                elif dist_m <= buffer_m:
-                    proximity = 1.0 - ((dist_m - rad_m) / max(1.0, buffer_m - rad_m))
-                    extra_cost[(r, c)] = max(
-                        extra_cost.get((r, c), 0.0), proximity * buffer_weight
-                    )
+    def to_cell(lat: float, lon: float) -> Tuple[int, int]:
+        r = max(0, min(grid_n, int(round((lat - min_lat) / max(1e-9, d_lat_step)))))
+        c = max(0, min(grid_n, int(round((lon - min_lon) / max(1e-9, d_lon_step)))))
+        return (r, c)
 
-    blocked.discard(start)
-    if goal in blocked:
-        return []
+    def to_coord(cell: Tuple[int, int]) -> Coord:
+        return (min_lat + cell[0] * d_lat_step, min_lon + cell[1] * d_lon_step)
 
-    # State in priority queue: (f_score, r, c, prev_dir_index)
-    dirs = [
-        (-1, 0, 1.0),
-        (1, 0, 1.0),
-        (0, -1, 1.0),
-        (0, 1, 1.0),
-        (-1, -1, 1.4142),
-        (-1, 1, 1.4142),
-        (1, -1, 1.4142),
-        (1, 1, 1.4142),
+    start_cell = to_cell(o_lat, o_lon)
+    goal_cell = to_cell(d_lat, d_lon)
+
+    def is_blocked(cell: Tuple[int, int]) -> bool:
+        if cell in (start_cell, goal_cell):
+            return False
+        lat, lon = to_coord(cell)
+        return point_in_restricted_zone(lat, lon, zones, buffer_m=25.0) is not None
+
+    open_heap = [(0.0, start_cell)]
+    came_from: dict[Tuple[int, int], Tuple[int, int] | None] = {start_cell: None}
+    g_score: dict[Tuple[int, int], float] = {start_cell: 0.0}
+
+    neighbors_8 = [
+        (-1, 0), (1, 0), (0, -1), (0, 1),
+        (-1, -1), (-1, 1), (1, -1), (1, 1),
     ]
 
-    start_state = (start[0], start[1], -1)
-    pq = [(0.0, start_state)]
-    came_from = {}
-    cost = {start_state: 0.0}
+    found = False
+    while open_heap:
+        _, curr = heapq.heappop(open_heap)
+        if curr == goal_cell:
+            found = True
+            break
 
-    while pq:
-        _, curr_state = heapq.heappop(pq)
-        cr, cc, prev_dir = curr_state
-
-        if (cr, cc) == goal:
-            cells = []
-            st = curr_state
-            while st in came_from:
-                cells.append((st[0], st[1]))
-                st = came_from[st]
-            cells.append(start)
-            cells.reverse()
-
-            coords = [[round(start_latlon[0], 6), round(start_latlon[1], 6)]]
-            coords.extend(grid_to_latlon(r, c) for r, c in cells[1:-1])
-            coords.append([round(goal_latlon[0], 6), round(goal_latlon[1], 6)])
-            return coords
-
-        for idx, (dr, dc, base_step) in enumerate(dirs):
-            nr, nc = cr + dr, cc + dc
-            if not (0 <= nr < GRID_SIZE and 0 <= nc < GRID_SIZE):
+        c_lat, c_lon = to_coord(curr)
+        for dr, dc in neighbors_8:
+            nr, nc = curr[0] + dr, curr[1] + dc
+            if not (0 <= nr <= grid_n and 0 <= nc <= grid_n):
                 continue
-            if (nr, nc) in blocked:
+            nxt = (nr, nc)
+            if is_blocked(nxt):
                 continue
 
-            step_cost = (
-                base_step
-                + extra_cost.get((nr, nc), 0.0)
-                + _wind_penalty(dr, dc, wind_speed_kt, wind_from_deg)
-            )
-            if prev_dir != -1 and prev_dir != idx:
-                step_cost += turn_penalty
+            n_lat, n_lon = to_coord(nxt)
+            step_m = _haversine_meters(c_lat, c_lon, n_lat, n_lon)
+            wind_penalty = 1.0 + (max(0.0, wind_speed_kt) * 0.004)
+            tentative_g = g_score[curr] + step_m * wind_penalty
 
-            nxt_state = (nr, nc, idx)
-            new_cost = cost[curr_state] + step_cost
-            if nxt_state not in cost or new_cost < cost[nxt_state]:
-                cost[nxt_state] = new_cost
-                h = math.hypot(goal[0] - nr, goal[1] - nc)
-                heapq.heappush(pq, (new_cost + h, nxt_state))
-                came_from[nxt_state] = curr_state
+            if tentative_g < g_score.get(nxt, float("inf")):
+                came_from[nxt] = curr
+                g_score[nxt] = tentative_g
+                h_m = _haversine_meters(n_lat, n_lon, d_lat, d_lon)
+                heapq.heappush(open_heap, (tentative_g + h_m, nxt))
 
-    return []
+    if not found:
+        return {
+            "waypoints": [],
+            "corridor_feasible": False,
+            "zone_violation": "No obstacle-free A* corridor around restricted zone(s).",
+            "zones_avoided": [],
+        }
+
+    path_cells: List[Tuple[int, int]] = []
+    node: Tuple[int, int] | None = goal_cell
+    while node is not None:
+        path_cells.append(node)
+        node = came_from.get(node)
+    path_cells.reverse()
+
+    waypoints: List[List[float]] = [[round(o_lat, 6), round(o_lon, 6)]]
+    for cell in path_cells[1:-1]:
+        lat, lon = to_coord(cell)
+        waypoints.append([round(lat, 6), round(lon, 6)])
+    waypoints.append([round(d_lat, 6), round(d_lon, 6)])
+
+    zones_avoided = []
+    for z in zones:
+        for i in range(len(waypoints) - 1):
+            a = (waypoints[i][0], waypoints[i][1])
+            b = (waypoints[i + 1][0], waypoints[i + 1][1])
+            mid_lat = (a[0] + b[0]) / 2.0
+            mid_lon = (a[1] + b[1]) / 2.0
+            if _haversine_meters(mid_lat, mid_lon, z["lat"], z["lon"]) <= float(z.get("radius_m", 450.0)) + 250.0:
+                if z["name"] not in zones_avoided:
+                    zones_avoided.append(z["name"])
+                break
+
+    return {
+        "waypoints": waypoints,
+        "corridor_feasible": True,
+        "zone_violation": None,
+        "zones_avoided": zones_avoided,
+    }

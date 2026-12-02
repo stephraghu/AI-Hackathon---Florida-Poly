@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pydantic
+ultralytics
+opencv-python-headless
+numpy
+pytest
+ollama
