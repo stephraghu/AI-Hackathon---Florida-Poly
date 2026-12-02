@@ -46,7 +46,7 @@ astro-evtol-dispatch/
 1. **Clone the repository and enter the project folder:**
    ```bash
    git clone https://github.com/stephraghu/AI-Hackathon---Florida-Poly
-   cd astro-evtol-dispatch
+   cd AI-Hackathon---Florida-Poly
    ```
 
 2. **Create and activate a virtual environment:**
@@ -86,7 +86,7 @@ astro-evtol-dispatch/
 1. **Clone the repository and enter the project folder:**
    ```powershell
    git clone https://github.com/stephraghu/AI-Hackathon---Florida-Poly
-   cd astro-evtol-dispatch
+   cd AI-Hackathon---Florida-Poly
    ```
 
 2. **Create and activate a virtual environment:**
