@@ -32,7 +32,7 @@ def main():
     _wait_for_backend()
 
     webview.create_window(
-        title="AeroGuard FL — Local AAM Dispatch Software",
+        title="Astro - eVTOL - Dispatch Software",
         url=f"{BASE_URL}/ui",
         width=1320,
         height=860,
