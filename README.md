@@ -94,6 +94,11 @@ astro-evtol-dispatch/
    python -m venv .venv
    .\.venv\Scripts\Activate.ps1
    ```
+   OR
+   ```powershell
+   py -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
    *(If PowerShell blocks script execution, run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` first.)*
 
 3. **Install Python dependencies:**
